@@ -59,17 +59,17 @@ describe("catalog corrections", () => {
 describe("retired models", () => {
   const ids = () => getModels("anthropic").map((m) => m.id);
 
-  it("lists claude-sonnet-4-5 until its retirement date", () => {
-    vi.useFakeTimers({ now: new Date("2026-11-29T23:59:00Z") });
-    expect(ids()).toContain("claude-sonnet-4-5");
-    expect(ids()).toContain("claude-sonnet-4-5-20250929");
+  it("lists claude-opus-4-5 until its retirement date", () => {
+    vi.useFakeTimers({ now: new Date("2027-01-21T23:59:00Z") });
+    expect(ids()).toContain("claude-opus-4-5");
+    expect(ids()).toContain("claude-opus-4-5-20251101");
   });
 
-  it("drops claude-sonnet-4-5 from its retirement date on", () => {
-    vi.useFakeTimers({ now: new Date("2026-11-30T00:00:00Z") });
-    expect(ids()).not.toContain("claude-sonnet-4-5");
-    expect(ids()).not.toContain("claude-sonnet-4-5-20250929");
-    expect(ids()).toContain("claude-sonnet-4-6");
+  it("drops claude-opus-4-5 from its retirement date on", () => {
+    vi.useFakeTimers({ now: new Date("2027-01-22T00:00:00Z") });
+    expect(ids()).not.toContain("claude-opus-4-5");
+    expect(ids()).not.toContain("claude-opus-4-5-20251101");
+    expect(ids()).toContain("claude-opus-4-6");
   });
 });
 

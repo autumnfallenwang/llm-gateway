@@ -135,8 +135,10 @@
 11. Codex ignores `max_tokens` (pi-ai sends no output limit). Document it in the OpenAPI description.
 
 **Watch**:
-- When pi-ai's bundled `@anthropic-ai/sdk` reaches 1.x (now 0.129.0; latest 1.3.0), requests move to API version `2026-10-21`, which rejects `temperature`/`top_p`/`top_k` on every model. Re-check temperature handling on that bump.
-- `NO_TEMPERATURE` in `src/lib/pi.ts` is still needed for `claude-fable-5`: pi-ai 1.5.1 fixed `claude-sonnet-5`, but 1.6 still doesn't flag Fable 5 (2026-11-23). pi-ai 1.6 still bundles `@anthropic-ai/sdk` 0.129.0.
+- When pi-ai's bundled `@anthropic-ai/sdk` reaches 1.x (now 0.129.0; latest 1.17.0), requests move to API version `2026-10-21`, which rejects `temperature`/`top_p`/`top_k` on every model. Re-check temperature handling on that bump.
+- `NO_TEMPERATURE` in `src/lib/pi.ts` is still needed for `claude-fable-5`: pi-ai 1.5.1 fixed `claude-sonnet-5`, but 1.8 still doesn't flag Fable 5 (2026-12-04). pi-ai 1.8 still bundles `@anthropic-ai/sdk` 0.129.0.
+- `RETIRES` drops `claude-opus-4-5` (+ `-20251101`) on 2027-01-22, Anthropic's retirement date. Remove the entries once pi-ai's catalog drops them, as 1.8 did for `claude-sonnet-4-5`.
+- Codex's `/backend-api/codex/models` marks `gpt-5.6-sol` and `gpt-5.6-terra` `hide` (2026-12-04); both still in pi-ai 1.8. If they start failing validation, they're being retired.
 
 **Resolution** (all 11 items, plus one found while fixing them):
 - Item 2 went with (a): `ensureCodexFresh()` in `services/auth.ts` re-reads `auth.json` when its mtime changes — on each Codex request, before validation, and before the validate route reloads the registry (so a login that appears after boot registers its models).
