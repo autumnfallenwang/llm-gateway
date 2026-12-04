@@ -84,13 +84,13 @@ export function complete(
 }
 
 // Anthropic rejects a non-default temperature on this one ("`temperature` is deprecated for
-// this model", checked live 2026-10-21), but pi-ai's catalog (1.3, still 1.6) doesn't flag
+// this model", checked live 2026-10-21), but pi-ai's catalog (1.3, still 1.8) doesn't flag
 // it. pi-ai 1.5.1 flags claude-sonnet-5 itself; Fable 5.1 and 5.2 take a temperature (5.2
 // checked live 2026-11-23). The Codex backend rejects it on every model ("Unsupported
 // parameter: temperature", checked live 2026-11-01).
 const NO_TEMPERATURE = new Set(["claude-fable-5"]);
 
-// Thinking levels pi-ai's catalog (1.4, still 1.6) marks unsupported (null) that the provider
+// Thinking levels pi-ai's catalog (1.4, still 1.8) marks unsupported (null) that the provider
 // takes. DeepSeek's reasoning_effort is none/low/high/max on both its models (api-docs.deepseek.com,
 // checked 2026-11-04; a `low` call to deepseek-v4-pro answered), but pi-ai lists only
 // high/max for V4 Pro, so `low` was moved up to `high` and never reached DeepSeek.
@@ -98,10 +98,12 @@ const THINKING_LEVELS: Record<string, Record<string, string>> = {
   "deepseek-v4-pro": { low: "low" },
 };
 
-// Anthropic's retirement dates (requests fail from that day on) for models pi-ai still lists.
+// Anthropic's retirement dates (requests fail from that day on) for models pi-ai still lists
+// (platform.claude.com/docs/en/about-claude/model-deprecations, checked 2026-12-04). pi-ai 1.8
+// dropped claude-sonnet-4-5, retired 2026-11-30.
 const RETIRES: Record<string, string> = {
-  "claude-sonnet-4-5": "2026-11-30",
-  "claude-sonnet-4-5-20250929": "2026-11-30",
+  "claude-opus-4-5": "2027-01-22",
+  "claude-opus-4-5-20251101": "2027-01-22",
 };
 
 function retired(id: string): boolean {

@@ -194,6 +194,17 @@ Migrate from 29 ad-hoc `console.log/warn/error` calls to JSON-per-line structure
 - Prometheus metrics + dashboards — different problem (numbers vs events); add when we want trend graphs/alerts.
 - OpenTelemetry — overkill for a single-service gateway; revisit if multi-service tracing matters.
 
+## Phase 18: pi-ai 1.8 (0.9.1)
+
+A check of each paid family on 2026-12-04 found no new models: Anthropic `/v1/models` (newest still Fable 5.2), Codex `/backend-api/codex/models` (the same 10, plus the hidden `gpt-reserve` and `codex-auto-review`) and DeepSeek `/models` (still `deepseek-flash` and `deepseek-v4-pro`) all match pi-ai's catalog. 1.8.0 replaces Dependabot's 1.7.0 (#65).
+
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 89 | pi-ai 1.6.0 → 1.8.0 | ✅ Done | No new Claude, GPT or DeepSeek IDs; 1.8 drops the retired `claude-sonnet-4-5` (+ `-20250929`). No change to what `src/lib/pi.ts` imports. What reaches the gateway: Anthropic tool schemas keep their `$schema` (Draft 7 tuples no longer 400); `onResponse` also fires for HTTP error responses, so a Claude 429's rate-limit headers now update `/v1/limits` (headers without them are ignored, as before); the Anthropic and Codex SSE parsers are rewritten onto one shared decoder; GPT-6 reasoning effort is pinned to the requested level (the `medium` bug needed a mid-session level change, which a stateless gateway never sends). DeepSeek mid-conversation system messages changed form, but the gateway sends only one leading system prompt. |
+| 90 | `RETIRES` → Opus 4.5 | ✅ Done | Anthropic deprecated `claude-opus-4-5-20251101` (and the undated `claude-opus-4-5`) on 2026-11-23, retiring 2027-01-22; pi-ai 1.8 still lists both, so they replace Sonnet 4.5 in `RETIRES`, and the retirement test moves to them. `NO_TEMPERATURE` (Fable 5) and `THINKING_LEVELS` (V4 Pro `low`) are still needed on 1.8. |
+
+- **Checked:** 402 fast tests, lint and `tsc` clean. Live, 2026-12-04: Claude through `src/lib/pi.ts` with the host's current token, never refreshed — `claude-fable-5-2` with a temperature, `claude-sonnet-5-5` streamed with `reasoning_effort` (`onResponse` saw the unified rate-limit headers), `claude-haiku-5-5` called a tool with a Draft 7 tuple schema. `test:deepseek-poc` 17/17. `test:codex-poc` 19/20: the refused-model 404 test has nothing to refuse on Pro Lite (as on 0.9.0; #50 makes it skip). Full suite with `ANTHROPIC_SEED_PATH=/nonexistent`: 494 pass; the 8 Claude e2e cases 404 with no Claude login, as on 0.9.0.
+
 ## Phase 17: New Models — pi-ai 1.6 (0.9.0)
 
 A check of each paid family on 2026-11-23: what the provider's own model list offers, against pi-ai's catalog. The gateway registers whatever pi-ai's catalog lists, so new models arrive with a pi-ai bump. 1.6.0 replaces Dependabot's 1.5.0 (#54).
