@@ -139,6 +139,7 @@
 - `NO_TEMPERATURE` in `src/lib/pi.ts` is still needed for `claude-fable-5`: pi-ai 1.5.1 fixed `claude-sonnet-5`, but 1.8 still doesn't flag Fable 5 (2026-12-04). pi-ai 1.8 still bundles `@anthropic-ai/sdk` 0.129.0.
 - `RETIRES` drops `claude-opus-4-5` (+ `-20251101`) on 2027-01-22, Anthropic's retirement date. Remove the entries once pi-ai's catalog drops them, as 1.8 did for `claude-sonnet-4-5`.
 - Codex's `/backend-api/codex/models` marks `gpt-5.6-sol` and `gpt-5.6-terra` `hide` (2026-12-04); both still in pi-ai 1.8. If they start failing validation, they're being retired.
+- The validation probe (32 tokens, no reasoning effort) got "empty response" from `claude-haiku-5-5` once on the cluster (2026-12-04, 0.9.1): 1.6 s against ~0.5 s for the other fast Claude models, which fits adaptive thinking using up the 32 tokens before any text (not confirmed). pi-ai 1.6 and 1.8 send the same request; it answered 4/4 locally and 3/3 as chat on the cluster, and the rerun was 38/38. If it recurs, raise `VALIDATION_MAX_TOKENS` or ask for the lowest effort in the probe.
 
 **Resolution** (all 11 items, plus one found while fixing them):
 - Item 2 went with (a): `ensureCodexFresh()` in `services/auth.ts` re-reads `auth.json` when its mtime changes — on each Codex request, before validation, and before the validate route reloads the registry (so a login that appears after boot registers its models).
