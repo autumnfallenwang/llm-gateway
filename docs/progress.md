@@ -194,6 +194,18 @@ Migrate from 29 ad-hoc `console.log/warn/error` calls to JSON-per-line structure
 - Prometheus metrics + dashboards — different problem (numbers vs events); add when we want trend graphs/alerts.
 - OpenTelemetry — overkill for a single-service gateway; revisit if multi-service tracing matters.
 
+## Phase 19: Daily Model Watch
+
+New models used to wait for Dependabot's Monday pi-ai PR and a manual merge: GPT-6.3 Astra (`gpt-6.3-astra`, pi-ai 1.10.0, 2026-12-11) came out four days after the last Dependabot run. Now new Claude, GPT and DeepSeek models land on their own the day pi-ai lists them, and models pi-ai drops are delisted the same way.
+
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 91 | `.github/workflows/model-watch.yml` | ✅ Done | Daily at 14:37 UTC, and `gh workflow run model-watch.yml`. If npm has a newer pi-ai, `scripts/model-watch.ts` snapshots what `getModels` registers for the three families before and after installing it (retirements and catalog corrections applied) and diffs them. **New or removed models →** lint, `tsc --noEmit`, `test:fast`; on success, a patch version bump committed to `main` as `github-actions[bot]` (the diff in the message), then `gh workflow run build.yml`, because a push made with `GITHUB_TOKEN` starts no workflow, while a `workflow_dispatch` does. **Failing checks →** nothing pushed; the run fails and opens one issue per release. **Neither →** nothing (a changed catalog entry alone doesn't count); Dependabot's weekly PR still covers that release. The new pod builds its list from pi-ai's catalog at boot (`loadRegistry`), so a dropped model is delisted and 404s as `model_not_found`. The repo doesn't let Actions open PRs, so there is no PR step. |
+| 92 | `build.yml` deploys on `workflow_dispatch` | ✅ Done | `build-and-deploy` ran only on `push`, so `gh workflow run build.yml` (documented as a forced rebuild) only ran the tests. Now any non-PR run on `main` deploys. |
+| 93 | `scripts/` linted | ✅ Done | Biome `includes` and the `lint`/`lint:fix`/`format` scripts cover `scripts/`. `tests/model-watch.test.ts`: snapshot matches `getModels`, added/removed/changed detection, the headline that triggers the upgrade, the summary text. |
+
+- **Checked:** 408 fast tests (6 new), lint and `tsc` clean. The workflow's steps run locally, verbatim, on a copy of the branch against the real pi-ai 1.10.0: the diff found exactly `gpt-6.3-astra` (no removed or changed entries); lint, `tsc` and 406 tests passed on 1.10.0; the commit step produced `chore(deps): pi-ai 1.10.0, new models gpt-6.3-astra (0.9.2)` touching only `package.json` and `package-lock.json` (push and dispatch left out). Rerun on 1.10.0, it stopped at "newest release". The issue step was only syntax-checked.
+
 ## Phase 18: pi-ai 1.8 (0.9.1)
 
 A check of each paid family on 2026-12-04 found no new models: Anthropic `/v1/models` (newest still Fable 5.2), Codex `/backend-api/codex/models` (the same 10, plus the hidden `gpt-reserve` and `codex-auto-review`) and DeepSeek `/models` (still `deepseek-flash` and `deepseek-v4-pro`) all match pi-ai's catalog. 1.8.0 replaces Dependabot's 1.7.0 (#65).

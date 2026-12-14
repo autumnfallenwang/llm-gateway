@@ -51,12 +51,23 @@ Common ops (no project-specific CLI needed):
 - `kubectl logs -n llmgw deploy/llmgw -f` — tail (or use Grafana → Explore → Loki for history)
 - `kubectl rollout restart deploy/llmgw -n llmgw` — restart pod
 - `kubectl get app llmgw -n argocd` — sync state
-- `gh workflow run build.yml` — force rebuild without a code change
+- `gh workflow run build.yml` — force rebuild and deploy without a code change
+- `gh workflow run model-watch.yml` — look for new or removed Claude/GPT/DeepSeek models now instead of waiting for the daily run
 - `POST http://llmgw.llmgw.svc.cluster.local/v1/models/validate` — reload the registry (picks up new `ollama pull` models / new provider IDs since boot) + re-run validation for **every** model (loads each Ollama model on the GPU). A restart validates just the models with no result yet
 
 Dependency upkeep is automated via `.github/dependabot.yml` (weekly PRs for npm +
 Docker base + GHA actions; pi-ai grouped separately so new model IDs land in
 one focused PR).
+
+New and removed Claude, GPT and DeepSeek models land with no one involved:
+`.github/workflows/model-watch.yml` runs daily (14:37 UTC). When the newest pi-ai adds a model the
+gateway doesn't register yet, or drops one it does (`scripts/model-watch.ts` compares `getModels`
+before and after the upgrade), it upgrades pi-ai, runs lint + `tsc` + `test:fast`, commits to
+`main` as `github-actions[bot]` with a patch version bump, and starts `build.yml`, which deploys.
+The new pod lists exactly pi-ai's catalog (dropped models are delisted) and validates the new ones
+at boot. If the checks fail, nothing is pushed and the run opens an issue. A pi-ai release that
+adds and drops no model is left to Dependabot's PR. CI has no provider logins, so these upgrades
+skip the live `*-poc` suites.
 
 **Reachable only from the cluster and arch:** no Ingress, by design. Apps use `http://llmgw.llmgw.svc.cluster.local`; on arch, `/etc/hosts` points that name at the pinned Service IP (`10.43.151.52`).
 

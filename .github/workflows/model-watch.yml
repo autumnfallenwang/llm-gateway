@@ -1,0 +1,117 @@
+name: model-watch
+
+# Once a day: when the newest pi-ai adds a Claude, GPT or DeepSeek model the gateway doesn't
+# have yet, or drops one it lists, upgrade to it, check it as CI does, commit it to main and
+# start build.yml, which deploys it. The new pod lists exactly pi-ai's catalog, so dropped
+# models are delisted, and it validates the new ones at boot (VALIDATE_NEW_MODELS_ON_BOOT).
+# A pi-ai release that adds and drops no model is left to Dependabot's weekly PR. An upgrade
+# that fails its checks isn't pushed: the run fails and opens an issue.
+on:
+  schedule:
+    - cron: "37 14 * * *" # 14:37 UTC daily
+  workflow_dispatch:
+
+concurrency:
+  group: model-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the upgrade to main
+  actions: write # start build.yml: a push made with GITHUB_TOKEN starts no workflow
+  issues: write # report an upgrade that failed
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - name: Look for new or removed models
+        id: detect
+        run: |
+          set -euo pipefail
+          current=$(node -p 'require("./node_modules/@earendil-works/pi-ai/package.json").version')
+          latest=$(npm view @earendil-works/pi-ai version)
+          if [ "$current" = "$latest" ]; then
+            echo "pi-ai $current is the newest release. Nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+          npx tsx scripts/model-watch.ts snapshot > "$RUNNER_TEMP/before.json"
+          npm install --no-audit --no-fund "@earendil-works/pi-ai@$latest"
+          npx tsx scripts/model-watch.ts snapshot > "$RUNNER_TEMP/after.json"
+          npx tsx scripts/model-watch.ts diff "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" \
+            > "$RUNNER_TEMP/diff.json"
+          jq -r .markdown "$RUNNER_TEMP/diff.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          headline=$(jq -r .headline "$RUNNER_TEMP/diff.json")
+          if [ -z "$headline" ]; then
+            printf '\nNo new or removed models, so no upgrade: Dependabot'"'"'s weekly PR covers this release.\n' \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "headline=$headline" >> "$GITHUB_OUTPUT"
+          echo "upgrade=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check the upgrade
+        if: steps.detect.outputs.upgrade == 'true'
+        run: |
+          npm run lint
+          npx tsc --noEmit
+          npm run test:fast
+
+      - name: Commit to main and deploy
+        if: steps.detect.outputs.upgrade == 'true'
+        env:
+          LATEST: ${{ steps.detect.outputs.latest }}
+          HEADLINE: ${{ steps.detect.outputs.headline }}
+        run: |
+          set -euo pipefail
+          version=$(npm version patch --no-git-tag-version)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          {
+            echo "chore(deps): pi-ai $LATEST, $HEADLINE (${version#v})"
+            echo
+            jq -r .markdown "$RUNNER_TEMP/diff.json"
+            echo
+            echo "Upgraded by the model watch: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/message.txt"
+          git commit -F "$RUNNER_TEMP/message.txt"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh workflow run build.yml --ref main
+          echo "Pushed $(git rev-parse --short HEAD) and started build.yml." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Report a failed upgrade
+        if: failure() && steps.detect.outputs.latest != ''
+        env:
+          LATEST: ${{ steps.detect.outputs.latest }}
+        run: |
+          set -euo pipefail
+          title="Model watch: upgrading to pi-ai $LATEST failed"
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "Issue #$existing already reports this release."
+            exit 0
+          fi
+          {
+            [ -f "$RUNNER_TEMP/diff.json" ] && jq -r .markdown "$RUNNER_TEMP/diff.json" && echo
+            echo "Failed run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "The watch tries again every day; close this issue once the upgrade has landed."
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md"
