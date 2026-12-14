@@ -12,9 +12,9 @@
     "test:codex-poc": "CODEX_POC=1 vitest run tests/codex-go.poc.test.ts --reporter=verbose",
     "test:deepseek-poc": "DEEPSEEK_POC=1 vitest run tests/deepseek.poc.test.ts --reporter=verbose",
     "test:limits-poc": "LIMITS_POC=1 vitest run tests/limits.poc.test.ts --reporter=verbose",
-    "lint": "biome check src/ tests/",
-    "lint:fix": "biome check --write src/ tests/",
-    "format": "biome format --write src/ tests/"
+    "lint": "biome check src/ tests/ scripts/",
+    "lint:fix": "biome check --write src/ tests/ scripts/",
+    "format": "biome format --write src/ tests/ scripts/"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.8.0",
