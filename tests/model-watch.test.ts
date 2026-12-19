@@ -5,7 +5,7 @@ import { getModels } from "../src/lib/pi";
 function catalog(piAi: string, models: Partial<Snapshot["models"]>): Snapshot {
   return {
     piAi,
-    models: { anthropic: {}, "openai-codex": {}, deepseek: {}, ...models },
+    models: { anthropic: {}, "openai-codex": {}, deepseek: {}, google: {}, ...models },
   };
 }
 
@@ -17,7 +17,7 @@ describe("model watch snapshot", () => {
   it("lists what the gateway registers for each family, as JSON", () => {
     const snap = snapshot();
     expect(snap.piAi).toMatch(/^\d+\.\d+\.\d+/);
-    for (const provider of ["anthropic", "openai-codex", "deepseek"] as const) {
+    for (const provider of ["anthropic", "openai-codex", "deepseek", "google"] as const) {
       const ids = getModels(provider).map((m) => m.id);
       expect(ids.length).toBeGreaterThan(0);
       expect(Object.keys(snap.models[provider]).sort()).toEqual(ids.sort());

@@ -5,6 +5,7 @@ import {
   type AssistantMessage,
   type Context,
   complete,
+  errorText,
   type ImageContent,
   isContextOverflow,
   type Message,
@@ -45,11 +46,24 @@ const RATE_LIMIT_PATTERN = /^429\b|rate.limit|usage.limit|too many requests/i;
 const BAD_REQUEST_PATTERN = /^400\b|invalid_request_error/;
 // Codex's answer for a catalog model the ChatGPT plan doesn't include (or that's retired).
 const NOT_ON_PLAN_PATTERN = /not supported when using Codex with a ChatGPT account/i;
-// A prepaid account out of money: DeepSeek's `402: {"message":"Insufficient Balance",...}`.
+// A prepaid account out of money: DeepSeek's `402: {"message":"Insufficient Balance",...}`,
+// Google's 402.
 const NO_BALANCE_PATTERN = /^402\b|insufficient.balance/i;
 
-/** The model's safety classifiers declined (Anthropic `stop_reason: "refusal"`). */
+// The finish reasons of a Gemini answer its filters stopped; a prompt they stop has none.
+const GEMINI_BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"]);
+const GEMINI_PROMPT_BLOCKED = /^Google prompt blocked/;
+// Google answers a bad API key with a 400: the gateway's fault, not the caller's.
+const BAD_KEY_PATTERN = /API key not valid|API key expired/i;
+
+/** The model's safety classifiers declined (Anthropic `stop_reason: "refusal"`, Gemini's filters). */
 function isRefusal(result: AssistantMessage): boolean {
+  if (result.provider === "google") {
+    return (
+      GEMINI_BLOCKED.has(result.rawStopReason ?? "") ||
+      GEMINI_PROMPT_BLOCKED.test(result.errorMessage ?? "")
+    );
+  }
   return result.rawStopReason === "refusal";
 }
 
@@ -72,7 +86,7 @@ function logRefusal(result: AssistantMessage): void {
 function throwIfBackendError(result: AssistantMessage): void {
   if (result.stopReason !== "error") return;
 
-  const msg = result.errorMessage ?? "Unknown backend error";
+  const msg = errorText(result) ?? "Unknown backend error";
   log.warn(
     {
       event: "completion.backend_error",
@@ -97,7 +111,7 @@ function throwIfBackendError(result: AssistantMessage): void {
   if (RATE_LIMIT_PATTERN.test(msg)) {
     throw new BackendError(msg, 429, "rate_limit_exceeded", "rate_limit_exceeded");
   }
-  if (BAD_REQUEST_PATTERN.test(msg)) {
+  if (BAD_REQUEST_PATTERN.test(msg) && !BAD_KEY_PATTERN.test(msg)) {
     throw new BackendError(msg, 400, "invalid_request_error", "invalid_input");
   }
   throw new BackendError(msg, 500, "server_error", "server_error");
@@ -279,7 +293,8 @@ function forcedToolName(choice: ChatToolChoice, tools: ChatTool[]): string | und
  * thinks, and Sonnet 5.5, Opus 5.5 and Fable 5/5.1 can't stop (`thinkingLevelMap.off`
  * is null); the other thinking Claude models get thinking turned off instead. Codex
  * takes "required" (checked live 2026-11-01), and so does DeepSeek while it isn't thinking
- * (2026-11-02; its thinking mode rejects a forced tool_choice with a 400).
+ * (2026-11-02; its thinking mode rejects a forced tool_choice with a 400). Gemini takes its
+ * own "any" while it thinks (2026-12-18).
  */
 function cannotForce(model: ResolvedModel["model"]): string | undefined {
   if (model.provider === "ollama") return "Ollama ignores tool_choice";
@@ -304,7 +319,8 @@ function cannotForce(model: ResolvedModel["model"]): string | undefined {
  *   where it can't be sent, asking in words got 14/24 (Claude) and 3/6 (Ollama), so it's
  *   a 400.
  * - Codex and DeepSeek get a forced single tool the Anthropic way too: that tool alone,
- *   "required". DeepSeek's thinking is turned off to force one, as Anthropic's is.
+ *   "required". DeepSeek's thinking is turned off to force one, as Anthropic's is. Gemini
+ *   gets "any", as Anthropic does, and goes on thinking.
  * - "none" withholds the tools from Ollama, which otherwise calls them anyway.
  */
 function withToolChoice(
@@ -358,6 +374,9 @@ function withToolChoice(
   if (anthropic) {
     const thinkingOff = model.reasoning ? { thinkingEnabled: false } : {};
     return { context: pinned, options: { ...options, ...thinkingOff, toolChoice: "any" } };
+  }
+  if (resolved.provider === "google") {
+    return { context: pinned, options: { ...options, toolChoice: "any" } };
   }
   // pi-ai thinks on DeepSeek exactly when a reasoning level is set.
   const forced: Record<string, unknown> = { ...options, toolChoice: "required" };
@@ -464,7 +483,7 @@ function formatResponse(result: AssistantMessage, model: string): ChatCompletion
 
 /**
  * pi-ai's cost from the catalog's list prices, to a millionth of a dollar. Real spend for a metered
- * API (DeepSeek); for a subscription it's the API-price equivalent (docs/usage-limits.md).
+ * API (DeepSeek, Gemini); for a subscription it's the API-price equivalent (docs/usage-limits.md).
  */
 function costUsd(result: AssistantMessage): number {
   return Math.round((result.usage?.cost?.total ?? 0) * 1e6) / 1e6;

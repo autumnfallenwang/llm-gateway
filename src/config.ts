@@ -66,13 +66,13 @@ print(len(response.data[0].embedding))  # 1024 for bge-m3
 ## Available Models
 
 Models are dynamic — they depend on which backends are configured. Call \`GET /v1/models\` to discover available models at runtime. Each model carries:
-- \`owned_by\`: backend (\`ollama\`, \`anthropic\`, \`openai-codex\`, \`deepseek\`)
+- \`owned_by\`: backend (\`ollama\`, \`anthropic\`, \`openai-codex\`, \`deepseek\`, \`google\`)
 - \`capability\`: \`"chat"\` (use \`/v1/chat/completions\`) or \`"embedding"\` (use \`/v1/embeddings\`)
 - \`embedding_dimensions\`: vector length, populated for validated embedding models
 
 ## Usage limits
 
-\`GET /v1/limits?model=<id>\` says how much of the model's allowance is left — subscriptions (Claude, GPT) as windows of percent used with reset times, DeepSeek as its prepaid balance, Ollama as unlimited — with one line to show in \`available\` and an overall \`status\` (\`ok\`, \`warning\`, \`exhausted\`, \`unknown\`). A model \`/v1/models\` lists with \`status: "error"\` (a GPT model the ChatGPT plan lacks, say) is \`unavailable\`, with the reason. Without \`model\` it lists every family. The numbers are the whole account's, including use outside the gateway.
+\`GET /v1/limits?model=<id>\` says how much of the model's allowance is left — subscriptions (Claude, GPT) as windows of percent used with reset times, DeepSeek as its prepaid balance, Gemini as an estimated balance (\`estimated: true\`: Google has no API for the real one), Ollama as unlimited — with one line to show in \`available\` and an overall \`status\` (\`ok\`, \`warning\`, \`exhausted\`, \`unknown\`). A model \`/v1/models\` lists with \`status: "error"\` (a GPT model the ChatGPT plan lacks, say) is \`unavailable\`, with the reason. Without \`model\` it lists every family. The numbers are the whole account's, including use outside the gateway, except Gemini's, which counts only the gateway's own requests.
 
 ## Model IDs
 
@@ -88,7 +88,7 @@ Send images via \`image_url\` content parts (HTTPS URLs or data URIs). Models wh
 
 ## Reasoning and refusals
 
-\`reasoning_effort\` (\`none\`, \`minimal\`, \`low\`, \`medium\`, \`high\`, \`xhigh\`, \`max\`) sets how hard Claude, GPT and DeepSeek models think; each model moves it to the nearest level it has, so \`none\` on a model that always thinks is its lowest effort. Without it, each model keeps its default. When a Claude model's safety classifiers decline, the reply is a normal 200 with \`finish_reason: "content_filter"\` and the reason in \`message.refusal\` (\`delta.refusal\` when streaming).
+\`reasoning_effort\` (\`none\`, \`minimal\`, \`low\`, \`medium\`, \`high\`, \`xhigh\`, \`max\`) sets how hard Claude, GPT, DeepSeek and Gemini models think; each model moves it to the nearest level it has, so \`none\` on a model that always thinks is its lowest effort. Without it, each model keeps its default. When a Claude or Gemini model's safety classifiers decline, the reply is a normal 200 with \`finish_reason: "content_filter"\` and the reason in \`message.refusal\` (\`delta.refusal\` when streaming).
 
 ## GPT models
 
@@ -98,9 +98,13 @@ GPT models (\`owned_by: "openai-codex"\`) run on a ChatGPT login, so which ones 
 
 DeepSeek models (\`owned_by: "deepseek"\`: \`deepseek-flash\`, which also reads images, and \`deepseek-v4-pro\`) are metered, paid from a prepaid balance; an empty balance returns 429 \`insufficient_quota\`. They don't think unless the request sets \`reasoning_effort\`, and a forced \`tool_choice\` turns thinking off (DeepSeek can't force a tool while thinking). Images sent to \`deepseek-v4-pro\` are described by \`deepseek-flash\`.
 
+## Gemini models
+
+Gemini models (\`owned_by: "google"\`, for example \`gemini-4-carbon\`, \`gemini-3.1-pro-preview\` and \`gemini-3.8-flash\`) are metered, paid from a prepaid balance and a monthly credit; when both run out, requests return 429 \`insufficient_quota\`. They all read images, and they always think: \`reasoning_effort: "none"\` is their lowest level. \`max_tokens\` covers the thinking too, so a small one can leave no room for an answer (\`finish_reason: "length"\`); without it, a reply is capped at a third of the model's maximum.
+
 ## Embeddings
 
-\`POST /v1/embeddings\` is OpenAI-compatible byte-for-byte. Currently routes to Ollama embedding models (\`bge-m3\`, \`qwen3-embedding\`, \`nomic-embed-text\`). Anthropic, Codex and DeepSeek don't offer embedding APIs and return \`501 provider_unsupported\`. Supported request fields: \`model\`, \`input\` (string or array of strings up to 2048 items), \`encoding_format\` (\`"float"\` default or \`"base64"\` for compact transport), \`dimensions\` (Matryoshka-style truncation), \`user\`. Token-array inputs are not supported.`;
+\`POST /v1/embeddings\` is OpenAI-compatible byte-for-byte. Currently routes to Ollama embedding models (\`bge-m3\`, \`qwen3-embedding\`, \`nomic-embed-text\`). The gateway offers none for Anthropic, Codex, DeepSeek and Gemini, which return \`501 provider_unsupported\`. Supported request fields: \`model\`, \`input\` (string or array of strings up to 2048 items), \`encoding_format\` (\`"float"\` default or \`"base64"\` for compact transport), \`dimensions\` (Matryoshka-style truncation), \`user\`. Token-array inputs are not supported.`;
 
 // ── Ollama ─────────────────────────────────────────────────────────────────
 
@@ -141,6 +145,14 @@ export const DEEPSEEK_CREDENTIALS_PATH =
   env.DEEPSEEK_CREDENTIALS_PATH ?? join(homedir(), ".deepseek", "api_key");
 
 /**
+ * The Gemini API key from Google AI Studio: a static key in a plain-text file, as DeepSeek's.
+ * Kept out of `~/.gemini`, which holds the Gemini CLI's own login (a subscription login other
+ * software may not use). No file, no Gemini models. See docs/gemini-provider.md.
+ */
+export const GEMINI_CREDENTIALS_PATH =
+  env.GEMINI_CREDENTIALS_PATH ?? join(homedir(), ".gemini-api", "api_key");
+
+/**
  * Skew applied when checking Anthropic token expiry. Refresh fires whenever
  * `now > expires - ANTHROPIC_REFRESH_SKEW_MS` so we never serve a request with a
  * token that's about to expire mid-flight.
@@ -160,6 +172,8 @@ export const LLMGW_DB_PATH = env.LLMGW_DB_PATH ?? join(homedir(), ".llm-gateway"
 export const VALIDATION_CONCURRENCY = Number(env.VALIDATION_CONCURRENCY ?? 3);
 export const VALIDATION_TIMEOUT_MS = Number(env.VALIDATION_TIMEOUT_MS ?? 60_000);
 export const VALIDATION_MAX_TOKENS = 32;
+/** For models whose output limit also has to hold thinking they can't turn off (Gemini). */
+export const VALIDATION_MAX_TOKENS_THINKING = 1024;
 /** At startup, validate the registered models that have no stored result yet (in the background). */
 export const VALIDATE_NEW_MODELS_ON_BOOT = env.VALIDATE_NEW_MODELS_ON_BOOT !== "false";
 

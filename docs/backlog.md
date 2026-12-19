@@ -25,28 +25,9 @@
 
 **Retired in Phase 8**: under GitOps the rebuild/wait/validate steps belong to GHA + ArgoCD, not a host CLI. Replaced by `.github/dependabot.yml` — weekly PRs for npm + Docker base + GHA actions, pi-ai grouped on its own so new model IDs land in a focused PR. CI gates merges; push triggers GHA + ArgoCD; manual validate via `POST http://llmgw.arch.internal/v1/models/validate` post-deploy if you want fresh status numbers.
 
-## 4. Add Gemini provider support
+## 4. Add Gemini provider support ✅ Done 2026-12-18
 
-**What**: Add Google Gemini as a fourth backend via pi-ai's `"google-gemini-cli"` provider
-**Auth**: Read Gemini CLI credentials (OAuth via Google account, same pattern as Anthropic/Codex)
-**Changes**:
-- `src/services/auth.ts` — Gemini credential loading
-- `src/config.ts` — `GEMINI_CREDENTIALS_PATH` env var
-- `src/services/registry.ts` — `geminiModels` array, `getModels("google-gemini-cli")`
-- `src/services/completion.ts` — handle any Gemini-specific quirks
-- Vision fallback config — add Gemini option
-- Tests — unit + e2e
-
-**Models available**: gemini-2.0-flash, gemini-2.5-flash, gemini-2.5-pro, gemini-3-flash-preview, gemini-3-pro-preview
-**Why**: Gemini Pro plan already paid for. pi-ai already supports it. Same integration pattern as existing providers.
-
-**Tested**: pi-ai `complete()` with `google-gemini-cli` provider works. Key findings:
-- Credentials at `~/.gemini/oauth_creds.json` (created by `gemini` CLI after `npm i -g @google/gemini-cli && gemini`)
-- Auth is more complex than Anthropic/Codex: need OAuth access token + projectId
-- projectId discovered via `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`
-- pi-ai expects `apiKey` as `JSON.stringify({ token: accessToken, projectId })`
-- Token refresh uses Google OAuth2 endpoint with Gemini CLI's client_id/secret
-- `gemini-2.5-flash` responded correctly in smoke test
+Built with an API key, not the Gemini CLI login this entry first planned: Google's terms forbid that login in other software. See [gemini-provider.md](gemini-provider.md).
 
 ## 5. Embeddings hotfix — add `POST /v1/embeddings` + per-capability validation
 

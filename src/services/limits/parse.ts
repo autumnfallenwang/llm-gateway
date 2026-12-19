@@ -17,13 +17,21 @@ export interface LimitWindow {
   status: LimitStatus;
 }
 
+/** Money left on a prepaid account. */
+export interface Balance {
+  amount: number;
+  currency: string;
+  /** Set when the gateway worked it out because the provider can't say (Gemini). */
+  estimated?: true;
+}
+
 /** One provider account's limits, as one source reported them. */
 export interface AccountLimits {
   plan: string | null;
   /** The provider's own overall verdict, when it gives one. */
   status: LimitStatus | null;
   windows: LimitWindow[];
-  balance: { amount: number; currency: string } | null;
+  balance: Balance | null;
   details: Record<string, unknown>;
 }
 

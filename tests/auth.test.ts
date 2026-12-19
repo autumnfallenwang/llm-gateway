@@ -59,6 +59,10 @@ function deepseekPath(): string {
   return join(tempDir, "deepseek_api_key");
 }
 
+function geminiPath(): string {
+  return join(tempDir, "gemini_api_key");
+}
+
 function makeAnthropicFile(opts: { access: string; refresh: string; expiresAt: number }): string {
   return JSON.stringify({
     claudeAiOauth: {
@@ -90,6 +94,7 @@ async function loadAll(): Promise<void> {
     anthropicSeedPath: seedPath(),
     codexCredentialsPath: codexPath(),
     deepseekCredentialsPath: deepseekPath(),
+    geminiCredentialsPath: geminiPath(),
   });
 }
 

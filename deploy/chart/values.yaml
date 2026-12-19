@@ -53,6 +53,10 @@ env:
   # key's single source of truth (~/.zshrc reads it too); no file, no DeepSeek models.
   # See docs/deepseek-provider.md.
   DEEPSEEK_CREDENTIALS_PATH: /home/node/host-deepseek/api_key
+  # The Gemini API key from Google AI Studio (metered, prepaid). ~/.gemini-api/api_key on the
+  # host; no file, no Gemini models. Not ~/.gemini, the Gemini CLI's own login. See
+  # docs/gemini-provider.md.
+  GEMINI_CREDENTIALS_PATH: /home/node/host-gemini/api_key
   LLMGW_DB_PATH: /home/node/.llm-gateway/state.db
 
 # Read-only directory mounts from the host node. `Directory` (not `File`) so
@@ -73,6 +77,11 @@ hostMounts:
     enabled: true
     hostPath: /home/aaronwang/.deepseek
     mountPath: /home/node/host-deepseek
+  # The Gemini API key (api_key); see GEMINI_CREDENTIALS_PATH. Must exist on the host.
+  gemini:
+    enabled: true
+    hostPath: /home/aaronwang/.gemini-api
+    mountPath: /home/node/host-gemini
 
 resources:
   requests:

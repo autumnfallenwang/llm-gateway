@@ -286,6 +286,7 @@ vi.mock("../src/services/auth", () => ({
   getCodexKey: () =>
     "header.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjdCJ9fQ.sig",
   getDeepseekKey: () => "sk-test",
+  getGeminiKey: () => "AQ.test",
 }));
 
 const listModelsMock = vi.fn(() => [] as { owned_by: string }[]);
@@ -311,7 +312,7 @@ function respond(body: unknown, status = 200) {
   });
 }
 
-function model(provider: "anthropic" | "codex" | "deepseek" | "ollama", id: string) {
+function model(provider: "anthropic" | "codex" | "deepseek" | "google" | "ollama", id: string) {
   const ownedBy = provider === "codex" ? "openai-codex" : provider;
   return { id, model: { id, provider: ownedBy }, provider, capability: "chat" } as never;
 }

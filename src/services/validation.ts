@@ -2,11 +2,12 @@ import {
   DEFAULT_SYSTEM_PROMPT,
   VALIDATION_CONCURRENCY,
   VALIDATION_MAX_TOKENS,
+  VALIDATION_MAX_TOKENS_THINKING,
   VALIDATION_TIMEOUT_MS,
 } from "../config.js";
 import { getDb } from "../lib/db.js";
 import { log } from "../lib/logger.js";
-import { complete } from "../lib/pi.js";
+import { complete, errorText, reasoningOptions } from "../lib/pi.js";
 import type { ModelValidationResult, ValidateResponse } from "../schemas/validate.js";
 import { ensureAnthropicFresh, ensureHostCredentialsFresh } from "./auth.js";
 import { createEmbedding } from "./embeddings.js";
@@ -41,6 +42,11 @@ async function validateChatModel(
       },
       {
         maxTokens: VALIDATION_MAX_TOKENS,
+        // Gemini's limit covers its thinking, which it can't turn off: think least, with room.
+        ...(resolved.provider === "google" && {
+          ...reasoningOptions(resolved.model, "none"),
+          maxTokens: VALIDATION_MAX_TOKENS_THINKING,
+        }),
         apiKey: resolved.apiKey ?? "ollama",
         signal: AbortSignal.timeout(timeoutMs),
       },
@@ -51,7 +57,7 @@ async function validateChatModel(
     const validStopReasons = ["stop", "length"];
     if (!validStopReasons.includes(result.stopReason)) {
       // The backend's own message says why (an expired login, a model the plan lacks, ...).
-      const error = result.errorMessage ?? `unexpected stopReason: ${result.stopReason}`;
+      const error = errorText(result) ?? `unexpected stopReason: ${result.stopReason}`;
       return { status: "error", latencyMs, error };
     }
 
@@ -158,7 +164,7 @@ async function validateModels(
       "Anthropic refresh failed before validation — Anthropic models will report stale-token errors",
     );
   }
-  // Same for the host-file credentials: pick up a Codex login or DeepSeek key changed since boot.
+  // Same for the host-file credentials: pick up a Codex login or an API key changed since boot.
   await ensureHostCredentialsFresh();
 
   const tasks = ids.map((id) => async () => {

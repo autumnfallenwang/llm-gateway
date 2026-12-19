@@ -17,6 +17,21 @@ export interface CredentialChain {
   expires: number;
 }
 
+/**
+ * The money left on an account whose provider can't say: entered by hand, then counted down
+ * (services/limits/gemini.ts). Dates are `YYYY-MM-DD`, UTC.
+ */
+export interface EstimatedBalance {
+  prepaid: number;
+  credits: number;
+  prepaidExpires: string | null;
+  /** A credit that arrives on `day` of every month, next on `nextDate`. */
+  monthly: { amount: number; nextDate: string; day: number } | null;
+  enteredAt: number;
+  /** Spent since then. */
+  spent: number;
+}
+
 export interface AppDb {
   readCredentialChain(provider: string): CredentialChain | undefined;
   writeCredentialChain(provider: string, creds: CredentialChain): void;
@@ -31,6 +46,9 @@ export interface AppDb {
   writeImageDescription(key: string, model: string, description: string): void;
   /** Drops descriptions stored before `before` (ms); returns how many went. */
   pruneImageDescriptions(before: number): number;
+
+  readEstimatedBalance(provider: string): EstimatedBalance | undefined;
+  writeEstimatedBalance(provider: string, balance: EstimatedBalance): void;
 
   raw: Database.Database;
   close(): void;
@@ -86,6 +104,13 @@ const SCHEMA = `
     created_at  INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS image_descriptions_created_at ON image_descriptions (created_at);
+
+  -- The balance of an account whose provider has no API for it (services/limits/gemini.ts).
+  CREATE TABLE IF NOT EXISTS estimated_balance (
+    provider   TEXT PRIMARY KEY,
+    payload    TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
 `;
 
 const META_VALIDATION_BATCH_ISO = "validation.batch_iso";
@@ -123,6 +148,12 @@ function makeAppDb(db: Database.Database): AppDb {
        created_at = excluded.created_at`,
   );
   const pruneDescriptionsStmt = db.prepare("DELETE FROM image_descriptions WHERE created_at < ?");
+
+  const readBalanceStmt = db.prepare("SELECT payload FROM estimated_balance WHERE provider = ?");
+  const writeBalanceStmt = db.prepare(
+    `INSERT INTO estimated_balance (provider, payload, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(provider) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`,
+  );
 
   const readMetaStmt = db.prepare("SELECT value FROM meta WHERE key = ?");
   const writeMetaStmt = db.prepare(
@@ -228,6 +259,15 @@ function makeAppDb(db: Database.Database): AppDb {
 
     pruneImageDescriptions(before) {
       return pruneDescriptionsStmt.run(before).changes;
+    },
+
+    readEstimatedBalance(provider) {
+      const row = readBalanceStmt.get(provider) as { payload: string } | undefined;
+      return row && (JSON.parse(row.payload) as EstimatedBalance);
+    },
+
+    writeEstimatedBalance(provider, balance) {
+      writeBalanceStmt.run(provider, JSON.stringify(balance), Date.now());
     },
 
     raw: db,

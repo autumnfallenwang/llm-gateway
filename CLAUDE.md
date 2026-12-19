@@ -1,11 +1,11 @@
 # LLM Gateway
 
-Self-hosted OpenAI-compatible API gateway. Routes requests to Ollama, Anthropic, Codex, DeepSeek via pi-ai.
+Self-hosted OpenAI-compatible API gateway. Routes requests to Ollama, Anthropic, Codex, DeepSeek, Gemini via pi-ai.
 
 Supports OpenAI tool calling (`tools`, `tool_choice`, `tool` messages) and `reasoning_effort`.
 `src/lib/pi.ts` is the only file that imports pi-ai (`@earendil-works/pi-ai`); everything else
 imports from it, so a pi-ai API change stays in one file. It also corrects pi-ai's catalog
-(`NO_TEMPERATURE`, `RETIRES`, `THINKING_LEVELS`) and maps `reasoning_effort` per API (`reasoningOptions`).
+(`NO_TEMPERATURE`, `RETIRES`, `THINKING_LEVELS`, `GEMINI_LEFT_OUT`, `PRICE_CHANGES`) and maps `reasoning_effort` per API (`reasoningOptions`).
 
 Models are requested by bare ID or `owned_by/model` (`deepseek/deepseek-flash`); a bare ID two providers
 share is a 400 `ambiguous_model`. Key anything per-model by `ResolvedModel.id` (the listed ID), never the
@@ -27,6 +27,9 @@ Hono + Zod + @hono/zod-openapi + Vitest + Biome + tsx
   real requests against the plan's quota
 - `npm run test:deepseek-poc` - live DeepSeek check through the gateway with the key in
   `~/.deepseek/api_key`. Opt-in, ~25 real requests (well under a cent of the prepaid balance)
+- `npm run test:gemini-poc` - live Gemini check through the gateway with the key in
+  `~/.gemini-api/api_key`. Opt-in, ~45 real requests (about ten cents, which the deployed gateway's
+  estimated balance doesn't see)
 - `npm run test:limits-poc` - live `GET /v1/limits` check (GPT, DeepSeek, Ollama; Claude only on the
   cluster, since a local gateway would rotate the host's Claude login)
 - `npm run lint` - lint check
@@ -52,14 +55,15 @@ Common ops (no project-specific CLI needed):
 - `kubectl rollout restart deploy/llmgw -n llmgw` — restart pod
 - `kubectl get app llmgw -n argocd` — sync state
 - `gh workflow run build.yml` — force rebuild and deploy without a code change
-- `gh workflow run model-watch.yml` — look for new or removed Claude/GPT/DeepSeek models now instead of waiting for the daily run
+- `gh workflow run model-watch.yml` — look for new or removed Claude/GPT/DeepSeek/Gemini models now instead of waiting for the daily run
+- `PUT http://llmgw.llmgw.svc.cluster.local/v1/limits/google/balance` — enter the Gemini balance AI Studio's Billing page shows; `/v1/limits` counts down from it, because Google has no API for it ([docs/gemini-provider.md](docs/gemini-provider.md))
 - `POST http://llmgw.llmgw.svc.cluster.local/v1/models/validate` — reload the registry (picks up new `ollama pull` models / new provider IDs since boot) + re-run validation for **every** model (loads each Ollama model on the GPU). A restart validates just the models with no result yet
 
 Dependency upkeep is automated via `.github/dependabot.yml` (weekly PRs for npm +
 Docker base + GHA actions; pi-ai grouped separately so new model IDs land in
 one focused PR).
 
-New and removed Claude, GPT and DeepSeek models land with no one involved:
+New and removed Claude, GPT, DeepSeek and Gemini models land with no one involved:
 `.github/workflows/model-watch.yml` runs daily (14:37 UTC). When the newest pi-ai adds a model the
 gateway doesn't register yet, or drops one it does (`scripts/model-watch.ts` compares `getModels`
 before and after the upgrade), it upgrades pi-ai, runs lint + `tsc` + `test:fast`, commits to
@@ -88,10 +92,11 @@ Centralized in `src/config.ts`. Key env var overrides:
 | `CODEX_CREDENTIALS_PATH` | `~/.codex/auth.json` | Codex auth file: a ChatGPT login (any plan with Codex; Go gets `gpt-6-luna`, `gpt-5.6-terra`, `gpt-5.6-luna`). Read-only — the host's Codex client refreshes it (tokens last 10 days) and the gateway re-reads it when it changes. |
 | `CODEX_ENABLED` | `true` | Load Codex credentials + register Codex models. Set `false` on a host with no ChatGPT login so the models don't surface as validation errors. |
 | `DEEPSEEK_CREDENTIALS_PATH` | `~/.deepseek/api_key` | DeepSeek's static API key (metered, prepaid), plain text, mode 600 — the key's single source of truth on the host (`~/.zshrc` reads it for ccsw). No file, no DeepSeek models. Re-read when it changes. See [docs/deepseek-provider.md](docs/deepseek-provider.md). |
+| `GEMINI_CREDENTIALS_PATH` | `~/.gemini-api/api_key` | The Gemini API key from Google AI Studio (metered: prepaid money plus the Pro plan's monthly credit), plain text, mode 600. Not `~/.gemini`, the Gemini CLI's login, which other software may not use. No file, no Gemini models. Re-read when it changes. See [docs/gemini-provider.md](docs/gemini-provider.md). |
 | `LIMITS_CACHE_MS` | `60000` | How long `/v1/limits` reuses an account-usage endpoint result before fetching again. See [docs/usage-limits.md](docs/usage-limits.md). |
 | `LIMITS_STALE_MS` | `600000` | When the usage endpoints keep failing, limits older than this report `status: "unknown"`. |
 | `LIMITS_WARN_PERCENT` | `80` | A window at or above this percent used is a `warning`. |
-| `LIMITS_WARN_BALANCE` | `1` | A prepaid balance (DeepSeek) below this is a `warning`. |
+| `LIMITS_WARN_BALANCE` | `1` | A prepaid balance (DeepSeek, Gemini) below this is a `warning`. |
 | `LIMITS_FETCH_TIMEOUT_MS` | `10000` | Timeout for one account-usage endpoint request. |
 | `VALIDATION_CONCURRENCY` | `3` | Parallel model validation limit |
 | `VALIDATE_NEW_MODELS_ON_BOOT` | `true` | At startup, validate (in the background) only the models with no stored result, so new Ollama pulls and pi-ai IDs don't sit at `status: "unknown"`. `false` to skip. |
@@ -122,6 +127,7 @@ Centralized in `src/config.ts`. Key env var overrides:
 - [docs/k3s-migration/02-K3S_REFERENCE.md](docs/k3s-migration/02-K3S_REFERENCE.md) - Home k3s cluster reference (architecture, conventions, common ops)
 - [docs/k3s-migration/03-SESSION_MEMO.md](docs/k3s-migration/03-SESSION_MEMO.md) - Phase 8 locked decisions
 - [docs/deepseek-provider.md](docs/deepseek-provider.md) - Phase 11 DeepSeek provider: facts, decisions (pi-ai, key in `~/.deepseek/api_key`, thinking off by default)
+- [docs/gemini-provider.md](docs/gemini-provider.md) - Phase 20 Gemini provider: the key and what pays for it, the estimated balance, which models, thought signatures
 - [docs/model-ids.md](docs/model-ids.md) - Phase 12 model IDs: `provider/model`, `ambiguous_model`
 - [docs/usage-limits.md](docs/usage-limits.md) - Phase 13 `GET /v1/limits`: POC findings per paid family, the shared format, the store
 - [docs/backlog.md](docs/backlog.md) - Backlog of planned work

@@ -11,20 +11,29 @@ import {
 } from "./config";
 import { BackendError } from "./errors";
 import { log, requestContext } from "./lib/logger";
+import { observeCalls } from "./lib/pi";
 import { requestGuard } from "./lib/request-guard";
 import { chatCompletionRoute } from "./routes/chat";
 import { embeddingsRoute } from "./routes/embeddings";
-import { limitsRoute } from "./routes/limits";
+import { geminiBalanceRoute, limitsRoute } from "./routes/limits";
 import { modelsRoute } from "./routes/models";
 import { validateModelsRoute } from "./routes/validate";
-import { ensureAnthropicFresh, ensureHostCredentialsFresh } from "./services/auth";
+import {
+  ensureAnthropicFresh,
+  ensureHostCredentialsFresh,
+  isHostFileProvider,
+} from "./services/auth";
 import { createCompletion, createStreamingCompletion } from "./services/completion";
 import { createEmbedding } from "./services/embeddings";
 import { VisionFallbackError } from "./services/image/fallback";
 import { ImageLoadError } from "./services/image/load";
-import { allLimits, limitsFor } from "./services/limits/index";
+import { recordGeminiCall, setGeminiBalance } from "./services/limits/gemini";
+import { allLimits, geminiAccountLimits, limitsFor } from "./services/limits/index";
 import { listModels, loadRegistry, lookupModel, resolveModel } from "./services/registry";
 import { readValidationReport, validateAllModels } from "./services/validation";
+
+// Every Gemini call, whoever makes it, comes off the estimated balance.
+observeCalls(recordGeminiCall);
 
 type AppVariables = { req_id: string };
 
@@ -156,8 +165,8 @@ app.openapi(chatCompletionRoute, async (c) => {
     const refreshed = resolveModel(resolved.id);
     if (refreshed) resolved = refreshed;
   }
-  // Codex and DeepSeek read host files (the Codex login, the DeepSeek key): pick up a change.
-  if (resolved.provider === "codex" || resolved.provider === "deepseek") {
+  // Codex, DeepSeek and Gemini read host files (the Codex login, the API keys): pick up a change.
+  if (isHostFileProvider(resolved.provider)) {
     await ensureHostCredentialsFresh(resolved.provider);
     const refreshed = resolveModel(resolved.id);
     if (refreshed) resolved = refreshed;
@@ -365,6 +374,28 @@ app.openapi(limitsRoute, async (c) => {
   return c.json(await limitsFor(lookup.resolved, check), 200);
 });
 
+app.openapi(geminiBalanceRoute, (c) => {
+  const balance = c.req.valid("json");
+  const next = balance.monthly_credit?.next_date;
+  if (next && next <= new Date().toISOString().slice(0, 10)) {
+    return c.json(
+      {
+        error: {
+          message:
+            "monthly_credit.next_date must be after today; a credit that already came belongs in credits",
+          type: "invalid_request_error",
+          param: "monthly_credit.next_date",
+          code: null,
+        },
+      },
+      400,
+    );
+  }
+  setGeminiBalance(balance);
+  log.info({ event: "limits.balance_set", provider: "google", ...balance }, "Gemini balance set");
+  return c.json(geminiAccountLimits(), 200);
+});
+
 // Model validation
 app.openapi(validateModelsRoute, async (c) => {
   try {
@@ -373,7 +404,7 @@ app.openapi(validateModelsRoute, async (c) => {
     // pi-ai bump. The registry is otherwise only built at startup. Non-fatal: if the
     // reload hiccups (e.g. Ollama briefly unreachable) we still validate the current set.
     try {
-      // A Codex login or DeepSeek key that appeared or changed since boot registers too.
+      // A Codex login or an API key that appeared or changed since boot registers too.
       await ensureHostCredentialsFresh();
       await loadRegistry();
     } catch (err) {

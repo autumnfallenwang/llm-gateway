@@ -56,6 +56,10 @@ No rate limits and no limit headers. Money is the limit.
 
 DeepSeek's own default is thinking **on** (a raw request used 12 reasoning tokens); the gateway's default is off.
 
+### Gemini (prepaid, added 2026-12-18)
+
+Google has no API for the balance, so the gateway estimates it: entered by hand (`PUT /v1/limits/google/balance`), less what each call costs, plus the monthly credit. `balance.estimated` is `true` and `source` is `"estimate"`. See [gemini-provider.md](gemini-provider.md).
+
 ## Design
 
 ### One format, every family
@@ -84,7 +88,7 @@ GET /v1/limits?model=<id>          (no model → every family)
 
 ### Per model, not per family
 
-Which windows apply depends on the model: `claude-sonnet-5-5` → weekly all-models; `claude-fable-5-1` → that **and** the Fable window (whichever is closer to running out binds); `gpt-6-luna` → the monthly window (`additional_rate_limits` may add per-model ones); `deepseek-*` → the balance. The gateway owns that mapping.
+Which windows apply depends on the model: `claude-sonnet-5-5` → weekly all-models; `claude-fable-5-1` → that **and** the Fable window (whichever is closer to running out binds); `gpt-6-luna` → the monthly window (`additional_rate_limits` may add per-model ones); `deepseek-*` → the balance; `gemini-*` → the estimated balance. The gateway owns that mapping.
 
 ### One store, two feeds
 

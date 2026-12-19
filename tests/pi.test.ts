@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const anthropicStream = vi.fn();
-const completionsStream = vi.fn();
-const codexStream = vi.fn();
+const events = () => ({ result: async () => ({ content: [] }) });
+const anthropicStream = vi.fn(events);
+const completionsStream = vi.fn(events);
+const codexStream = vi.fn(events);
 
 vi.mock("@earendil-works/pi-ai/api/anthropic-messages", () => ({ stream: anthropicStream }));
 vi.mock("@earendil-works/pi-ai/api/openai-completions", () => ({ stream: completionsStream }));

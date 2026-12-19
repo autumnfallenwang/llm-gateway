@@ -16,7 +16,7 @@ function refuse(c: Context, code: string, message: string, fields: Record<string
 }
 
 /**
- * The gateway has no login, and it spends the Claude, GPT and DeepSeek allowance of whoever runs it. So it only answers
+ * The gateway has no login, and it spends the Claude, GPT, DeepSeek and Gemini allowance of whoever runs it. So it only answers
  * to the names it's served under, and web pages can only call it from its own address:
  *
  * - **Host:** a page can point its own domain at this gateway's IP (DNS rebinding), which makes it same-origin in the

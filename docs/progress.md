@@ -6,22 +6,23 @@
 |---|------|--------|-------|
 | 1 | Project setup | ✅ Done | Hono + Biome + Vitest + tsx, all config files |
 | 2 | Zod schemas | ✅ Done | `src/schemas/{error,chat,models,validate}.ts` |
-| 3 | Auth module | ✅ Done | `src/services/auth.ts` — Anthropic OAuth chain; Codex JWT and DeepSeek API key as read-only host files (`HostFileCredential`, re-read on change). Gemini dropped in the pi-ai 0.73 upgrade |
+| 3 | Auth module | ✅ Done | `src/services/auth.ts` — Anthropic OAuth chain; Codex JWT, DeepSeek and Gemini API keys as read-only host files (`HostFileCredential`, re-read on change) |
 | 4 | Model registry | ✅ Done | `src/services/registry.ts` + `src/lib/ollama.ts` — discover & resolve models |
 | 5 | Completion service | ✅ Done | `src/services/completion.ts` — OpenAI ↔ pi-ai translation, Codex system prompt fallback |
 | 6 | Routes | ✅ Done | `src/routes/{chat,models,validate}.ts` — OpenAPI route defs with request examples |
 | 7 | App + server wiring | ✅ Done | All handlers wired: chat completions, models list (with validation filtering), model validation |
-| 8 | Tests | ✅ Done | 20 test files (incl. the opt-in live `codex-go.poc`, `deepseek.poc` and `limits.poc`), 402 fast tests |
+| 8 | Tests | ✅ Done | 23 test files (incl. the opt-in live `codex-go.poc`, `deepseek.poc`, `gemini.poc` and `limits.poc`), 455 fast tests |
 | 9 | Model validation | ✅ Done | `src/services/validation.ts` — tests every model with real completion, persists report via the SQLite `model_validation` table (Phase 8 / task 40) |
-| 10 | Streaming support | ✅ Done | SSE streaming via `stream: true` — all four backends (Ollama, Anthropic, Codex, DeepSeek) |
+| 10 | Streaming support | ✅ Done | SSE streaming via `stream: true` — all five backends (Ollama, Anthropic, Codex, DeepSeek, Gemini) |
 
 ## What's Working
 
 - `npm run dev` → `:51277`, Swagger UI at `/docs`
 - Full request validation with OpenAI-format errors (`message`, `type`, `param`, `code`)
-- `POST /v1/chat/completions` → routes to Ollama/Anthropic/Codex/DeepSeek via pi-ai, returns OpenAI-format response
+- `POST /v1/chat/completions` → routes to Ollama/Anthropic/Codex/DeepSeek/Gemini via pi-ai, returns OpenAI-format response
 - `POST /v1/chat/completions` with `tools` → OpenAI function calling on Claude, GPT (Codex) and Ollama models (`tool_calls` out, `tool` messages back in), streaming included; `tool_choice` honoured per backend
-- `reasoning_effort` (`none`…`max`) on Claude, GPT and DeepSeek models, moved to the nearest level each model has
+- Gemini's metered API (nine models, `gemini-4-carbon` to `gemini-3.1-flash-lite`) with the key in `~/.gemini-api/api_key`, paid by the Google AI Pro plan's monthly credit; `/v1/limits` estimates the balance, which Google has no API for
+- `reasoning_effort` (`none`…`max`) on Claude, GPT, DeepSeek and Gemini models, moved to the nearest level each model has
 - DeepSeek's metered API (`deepseek-flash`, `deepseek-v4-pro`) with the key in `~/.deepseek/api_key`; thinking off unless `reasoning_effort`; an empty prepaid balance is 429 `insufficient_quota`
 - GPT models through a ChatGPT login (Go plan: `gpt-6-luna`, `gpt-5.6-terra`, `gpt-5.6-luna`; Pro Lite: all 10, `gpt-6.2-sol` and `gpt-6.2-astra` included); a model the plan lacks is a 404 `model_not_found`; `temperature` is dropped for them (the backend rejects it); `max_tokens` caps the output
 - Images for a text-only model: each described on its own by the family's vision model (`deepseek-flash` for `deepseek-v4-pro`), in the image's place, cached in SQLite so a conversation's images are described once; `/v1/models` says what each model reads (`input`)
@@ -193,6 +194,20 @@ Migrate from 29 ad-hoc `console.log/warn/error` calls to JSON-per-line structure
 - Loki + Promtail + Grafana deployment as a separate `~/agentic/observability/` stack — multi-app concern, not specific to llmgw. _(Superseded by Phase 8 — observability stack is already running in the k3s cluster as `observability-loki` / `observability-grafana` / `observability-alloy`. Once llmgw lands in `namespace: llmgw`, Alloy scrapes pod stdout into Loki automatically with no app changes.)_
 - Prometheus metrics + dashboards — different problem (numbers vs events); add when we want trend graphs/alerts.
 - OpenTelemetry — overkill for a single-service gateway; revisit if multi-service tracing matters.
+
+## Phase 20: Gemini Provider (0.10.0)
+
+Google's Gemini models through an AI Studio API key, paid by the $10 of Google Cloud credit a month that comes with Google AI Pro. Facts and decisions: [gemini-provider.md](gemini-provider.md).
+
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 94 | Key, registry, pi-ai wrapper | ✅ Done | `~/.gemini-api/api_key` as a `HostFileCredential`; nine models (`offered`, `GEMINI_LEFT_OUT`); `reasoning_effort` as a thinking level; thought signatures kept and put back, so tool calls round-trip; `errorText`; a reply capped at a third of the model's maximum by default |
+| 95 | Completions and validation | ✅ Done | 402 → 429 `insufficient_quota`; forced tools via `ANY`; filtered answers and prompts → `content_filter`; validation thinks its least with 1,024 tokens of room |
+| 96 | Estimated balance | ✅ Done | `PUT /v1/limits/google/balance`, `/v1/limits` with `estimated: true`; every call counted through `observeCalls`, hung-up ones too; the monthly credit, its expiry and the prepaid money's; announced price changes |
+| 97 | Chart, model watch, docs | ✅ Done | `~/.gemini-api` mounted read-only; Gemini in the daily model watch; backlog #4 closed |
+
+- **Checked:** 455 fast tests (47 new), lint and `tsc` clean. `npm run test:gemini-poc`: all 15 live checks pass, all nine models validate. The first run had one failure, a runaway `gemini-3.1-pro-preview` call (about $0.80 of that run's $0.90), which is why replies are now capped; that check passed when rerun. Full suite without the Claude login: 546 pass, 9 fail; 8 of them need that login and fail the same on `main`, and one Ollama request timed out and passed when rerun.
+- **Not checked:** Google's real 402 (the mapping is tested against a fake one), and the estimate against a Google bill.
 
 ## Phase 19: Daily Model Watch
 
