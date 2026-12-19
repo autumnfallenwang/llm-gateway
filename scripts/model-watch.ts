@@ -1,6 +1,6 @@
 /**
  * The daily model watch (.github/workflows/model-watch.yml). The gateway registers whatever
- * pi-ai's catalog lists for Claude, GPT and DeepSeek, so a new model arrives with a pi-ai
+ * pi-ai's catalog lists for Claude, GPT, DeepSeek and Gemini, so a new model arrives with a pi-ai
  * upgrade, and a model pi-ai drops is delisted by one. The workflow takes a snapshot before and
  * after installing the newest pi-ai and compares them here: a new or removed model means the
  * upgrade goes ahead (`headline` is non-empty).
@@ -19,6 +19,7 @@ export const FAMILIES = {
   anthropic: "Claude",
   "openai-codex": "GPT",
   deepseek: "DeepSeek",
+  google: "Gemini",
 } as const;
 
 export type Provider = keyof typeof FAMILIES;
@@ -115,7 +116,7 @@ function section(title: string, changes: ModelChange[]): string {
 
 export function summarize(diff: Omit<CatalogDiff, "headline" | "markdown">): string {
   return [
-    `pi-ai ${diff.from} → ${diff.to}, Claude, GPT and DeepSeek models the gateway registers.`,
+    `pi-ai ${diff.from} → ${diff.to}, Claude, GPT, DeepSeek and Gemini models the gateway registers.`,
     section("New models", diff.added),
     section("Removed models", diff.removed),
     section("Changed catalog entries", diff.changed),

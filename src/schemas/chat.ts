@@ -163,7 +163,7 @@ export const ChatCompletionRequestSchema = z
       .openapi({ description: "Accepted for compatibility; the backend decides" }),
     reasoning_effort: z.enum(REASONING_EFFORTS).optional().openapi({
       description:
-        "How hard a reasoning model thinks, for Claude, GPT (Codex) and DeepSeek models; ignored by models that don't reason. Moved to the nearest level the model has: 'none' on a model that always thinks becomes its lowest. Omitted, each model keeps its default",
+        "How hard a reasoning model thinks, for Claude, GPT (Codex), DeepSeek and Gemini models; ignored by models that don't reason. Moved to the nearest level the model has: 'none' on a model that always thinks becomes its lowest. Omitted, each model keeps its default",
     }),
   })
   .transform((data) => ({
@@ -219,7 +219,7 @@ const USAGE_SCHEMA = z.object({
     .openapi({ description: "Sum of prompt_tokens and completion_tokens" }),
   cost_usd: z.number().openapi({
     description:
-      "The gateway's addition, not OpenAI's: what the request cost in USD at the model's list price, to a millionth of a dollar. Real spend for a metered API (DeepSeek); for a subscription (Claude, GPT through ChatGPT) the API-price equivalent, not a charge; 0 for Ollama.",
+      "The gateway's addition, not OpenAI's: what the request cost in USD at the model's list price, to a millionth of a dollar. Real spend for a metered API (DeepSeek, Gemini); for a subscription (Claude, GPT through ChatGPT) the API-price equivalent, not a charge; 0 for Ollama.",
     example: 0.000392,
   }),
 });

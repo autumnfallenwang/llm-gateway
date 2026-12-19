@@ -1,7 +1,7 @@
 name: model-watch
 
-# Once a day: when the newest pi-ai adds a Claude, GPT or DeepSeek model the gateway doesn't
-# have yet, or drops one it lists, upgrade to it, check it as CI does, commit it to main and
+# Once a day: when the newest pi-ai adds a Claude, GPT, DeepSeek or Gemini model the gateway
+# doesn't have yet, or drops one it lists, upgrade to it, check it as CI does, commit it to main and
 # start build.yml, which deploys it. The new pod lists exactly pi-ai's catalog, so dropped
 # models are delisted, and it validates the new ones at boot (VALIDATE_NEW_MODELS_ON_BOOT).
 # A pi-ai release that adds and drops no model is left to Dependabot's weekly PR. An upgrade

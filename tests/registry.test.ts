@@ -115,6 +115,10 @@ function deepseekPath(): string {
   return join(tempDir, "deepseek_api_key");
 }
 
+function geminiPath(): string {
+  return join(tempDir, "gemini_api_key");
+}
+
 function makeJwt(payload: Record<string, unknown>): string {
   const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -146,6 +150,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -161,6 +166,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" }); // no Ollama
 
@@ -185,6 +191,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" }); // no Ollama
 
@@ -202,6 +209,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -215,6 +223,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -229,6 +238,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" }); // no Ollama
 
@@ -238,11 +248,36 @@ describe("loadRegistry", () => {
     expect(ids).toEqual(expect.arrayContaining(["deepseek-flash", "deepseek-v4-pro"]));
   });
 
+  it("loads Gemini's models when its key file exists, and resolves them with the key", async () => {
+    const paths = {
+      anthropicSeedPath: "/nonexistent",
+      codexCredentialsPath: "/nonexistent",
+      deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
+    };
+    await loadCredentials(paths);
+    await loadRegistry();
+    expect(listModels().filter((m) => m.owned_by === "google")).toHaveLength(0);
+
+    await writeFile(geminiPath(), "AQ.test-gemini\n");
+    await loadCredentials(paths);
+    await loadRegistry();
+    const ids = listModels()
+      .filter((m) => m.owned_by === "google")
+      .map((m) => m.id);
+    expect(ids).toEqual(expect.arrayContaining(["gemini-4-carbon", "gemini-3.1-pro-preview"]));
+    expect(resolveModel("google/gemini-4-carbon")).toMatchObject({
+      provider: "google",
+      apiKey: "AQ.test-gemini",
+    });
+  });
+
   it("skips DeepSeek models without the key file", async () => {
     await loadCredentials({
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" });
 
@@ -254,6 +289,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -267,6 +303,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -280,6 +317,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -293,6 +331,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -306,6 +345,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -319,6 +359,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -332,6 +373,7 @@ describe("loadRegistry", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     // Port 1 should refuse connections
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" });
@@ -348,6 +390,7 @@ describe("listModels", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -370,6 +413,7 @@ describe("resolveModel", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -386,6 +430,7 @@ describe("resolveModel", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" });
 
@@ -402,6 +447,7 @@ describe("resolveModel", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" });
 
@@ -421,6 +467,7 @@ describe("resolveModel", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: "http://localhost:1" });
 
@@ -435,6 +482,7 @@ describe("resolveModel", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
 
@@ -461,6 +509,7 @@ describe("model IDs", () => {
       anthropicSeedPath: anthropicSeedPath(),
       codexCredentialsPath: codexPath(),
       deepseekCredentialsPath: deepseekPath(),
+      geminiCredentialsPath: geminiPath(),
     });
     await loadRegistry({ ollamaBaseUrl: `http://localhost:${ollamaPort}` });
   }

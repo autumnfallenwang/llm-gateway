@@ -202,7 +202,7 @@ Result: one JSON line per HTTP request, queryable by path/status/latency in Loki
 
 **`req_id` on every line of a request** (added in 0.5.0). The middleware runs the request inside `requestContext` (an `AsyncLocalStorage` in `src/lib/logger.ts`), and the logger's `mixin` adds that `req_id` to any line written meanwhile — `completion.usage`, `completion.backend_error`, `completion.refused`, `limits.fetch_failed`, validation lines from `POST /v1/models/validate` — including the usage line a stream writes after the handler has returned. No code passes the ID around; a line logged outside any request (boot, background validation) has none. `{req_id="…"}` in Loki pulls up everything one request did.
 
-**`provider` is `owned_by`** on the lines about a model (`completion.*`, `limits.*`): `anthropic`, `openai-codex`, `deepseek`, `ollama` — the names the API and qualified model IDs use. The `auth.*` lines name the credential source instead (`codex` for `~/.codex/auth.json`).
+**`provider` is `owned_by`** on the lines about a model (`completion.*`, `limits.*`): `anthropic`, `openai-codex`, `deepseek`, `google`, `ollama` — the names the API and qualified model IDs use. The `auth.*` lines name the credential source instead (`codex` for `~/.codex/auth.json`).
 
 ## Docker compose log size cap
 

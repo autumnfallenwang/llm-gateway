@@ -1,6 +1,6 @@
 {
   "name": "llm-gateway",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "test:codex-poc": "CODEX_POC=1 vitest run tests/codex-go.poc.test.ts --reporter=verbose",
     "test:deepseek-poc": "DEEPSEEK_POC=1 vitest run tests/deepseek.poc.test.ts --reporter=verbose",
+    "test:gemini-poc": "GEMINI_POC=1 vitest run tests/gemini.poc.test.ts --reporter=verbose",
     "test:limits-poc": "LIMITS_POC=1 vitest run tests/limits.poc.test.ts --reporter=verbose",
     "lint": "biome check src/ tests/ scripts/",
     "lint:fix": "biome check --write src/ tests/ scripts/",

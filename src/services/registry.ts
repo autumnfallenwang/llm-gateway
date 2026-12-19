@@ -1,13 +1,13 @@
 import { log } from "../lib/logger.js";
 import { fetchOllamaModels, type OllamaModelCapabilities } from "../lib/ollama.js";
 import { getModels, type Model } from "../lib/pi.js";
-import { getAnthropicKey, getCodexKey, getDeepseekKey } from "./auth.js";
+import { getAnthropicKey, getCodexKey, getDeepseekKey, getGeminiKey } from "./auth.js";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
 export type Capability = "chat" | "embedding";
 
-type Provider = "ollama" | "anthropic" | "codex" | "deepseek";
+type Provider = "ollama" | "anthropic" | "codex" | "deepseek" | "google";
 
 export interface ResolvedModel {
   /** The ID /v1/models lists it under: bare when unique, `owned_by/model` when not. */
@@ -38,7 +38,7 @@ interface RegistryEntry {
 
 // ── Module state ────────────────────────────────────────────────────────────
 
-/** Every registered model, in listing order (Ollama, Anthropic, Codex, DeepSeek). */
+/** Every registered model, in listing order (Ollama, Anthropic, Codex, DeepSeek, Gemini). */
 let entries: RegistryEntry[] = [];
 /** Bare model ID → its entries; more than one means the bare ID is ambiguous. */
 let byBareId = new Map<string, RegistryEntry[]>();
@@ -59,6 +59,7 @@ function apiKeyFor(provider: Provider): string | undefined {
   if (provider === "anthropic") return getAnthropicKey();
   if (provider === "codex") return getCodexKey();
   if (provider === "deepseek") return getDeepseekKey();
+  if (provider === "google") return getGeminiKey();
   return undefined;
 }
 
@@ -86,6 +87,7 @@ export async function loadRegistry(config?: RegistryConfig): Promise<void> {
     ...(getAnthropicKey() ? getModels("anthropic").map(chat("anthropic")) : []),
     ...(getCodexKey() ? getModels("openai-codex").map(chat("codex")) : []),
     ...(getDeepseekKey() ? getModels("deepseek").map(chat("deepseek")) : []),
+    ...(getGeminiKey() ? getModels("google").map(chat("google")) : []),
   ];
 
   const counts = new Map<string, number>();
@@ -116,6 +118,7 @@ export async function loadRegistry(config?: RegistryConfig): Promise<void> {
       anthropic: count("anthropic"),
       codex: count("codex"),
       deepseek: count("deepseek"),
+      google: count("google"),
     },
     "Model registry loaded",
   );

@@ -8,10 +8,10 @@ import {
 } from "../../config.js";
 import { type AppDb, getDb } from "../../lib/db.js";
 import { log } from "../../lib/logger.js";
-import { complete, type Model, reasoningOptions } from "../../lib/pi.js";
+import { complete, errorText, type Model, reasoningOptions } from "../../lib/pi.js";
 import type { ChatCompletionRequest } from "../../routes/chat.js";
 import type { ContentPart } from "../../schemas/chat.js";
-import { ensureAnthropicFresh, ensureHostCredentialsFresh } from "../auth.js";
+import { ensureAnthropicFresh, ensureHostCredentialsFresh, isHostFileProvider } from "../auth.js";
 import type { ResolvedModel } from "../registry.js";
 import { resolveModel } from "../registry.js";
 import { loadImage } from "./load.js";
@@ -146,7 +146,7 @@ function joinText(content: ContentPart[]): string {
 async function withFreshKey(resolved: ResolvedModel): Promise<ResolvedModel> {
   try {
     if (resolved.provider === "anthropic") await ensureAnthropicFresh();
-    else if (resolved.provider === "codex" || resolved.provider === "deepseek") {
+    else if (isHostFileProvider(resolved.provider)) {
       await ensureHostCredentialsFresh(resolved.provider);
     } else return resolved;
   } catch (err) {
@@ -322,7 +322,7 @@ async function describeImage(
   const costUsd = result.usage?.cost?.total ?? 0;
   if (result.stopReason === "error") {
     log.warn(
-      { event: "vision.describe_failed", describer: visionResolved.id, error: result.errorMessage },
+      { event: "vision.describe_failed", describer: visionResolved.id, error: errorText(result) },
       "Vision fallback model failed to describe an image",
     );
     return { text: "(No description available)", ok: false, costUsd };

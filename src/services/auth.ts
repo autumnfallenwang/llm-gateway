@@ -5,6 +5,7 @@ import {
   CODEX_CREDENTIALS_PATH,
   CODEX_ENABLED,
   DEEPSEEK_CREDENTIALS_PATH,
+  GEMINI_CREDENTIALS_PATH,
 } from "../config.js";
 import { getDb } from "../lib/db.js";
 import { log } from "../lib/logger.js";
@@ -43,13 +44,18 @@ export interface CredentialStatus {
   anthropic: BackendCredentialStatus;
   codex: BackendCredentialStatus;
   deepseek: BackendCredentialStatus;
+  google: BackendCredentialStatus;
 }
+
+/** Providers whose credential is a file the host keeps and the gateway only reads. */
+export type HostFileProvider = "codex" | "deepseek" | "google";
 
 export interface AuthConfig {
   /** Read-only seed path (host's `~/.claude/.credentials.json` mount). */
   anthropicSeedPath?: string;
   codexCredentialsPath?: string;
   deepseekCredentialsPath?: string;
+  geminiCredentialsPath?: string;
 }
 
 // ── Module state ────────────────────────────────────────────────────────────
@@ -270,7 +276,7 @@ async function loadAnthropicCredentials(seedPath: string): Promise<void> {
   }
 }
 
-// ── Host-file credentials (Codex, DeepSeek): read-only, re-read on change ───
+// ── Host-file credentials (Codex, DeepSeek, Gemini): read-only, re-read on change ───
 
 /**
  * A credential the host keeps in a file that the gateway only ever reads, mounted from the
@@ -284,6 +290,8 @@ async function loadAnthropicCredentials(seedPath: string): Promise<void> {
  * - DeepSeek: `~/.deepseek/api_key`, a static API key written once by hand. It's also the
  *   key's single source of truth on the host (`~/.zshrc` reads it for ccsw); see
  *   docs/deepseek-provider.md.
+ * - Gemini: `~/.gemini-api/api_key`, a static Google AI Studio key, the same way. See
+ *   docs/gemini-provider.md.
  */
 class HostFileCredential {
   key: string | undefined;
@@ -292,7 +300,7 @@ class HostFileCredential {
   private mtimeMs: number | undefined;
 
   constructor(
-    private readonly provider: "codex" | "deepseek",
+    private readonly provider: HostFileProvider,
     private readonly label: string,
     /** The key in the file's contents, or undefined when it has none. May throw. */
     private readonly parse: (raw: string) => string | undefined,
@@ -370,20 +378,25 @@ const codex = new HostFileCredential("codex", "Codex", (raw) => {
   return data.tokens?.access_token;
 });
 
-const deepseek = new HostFileCredential("deepseek", "DeepSeek", (raw) => raw.trim() || undefined);
+const staticKey = (raw: string) => raw.trim() || undefined;
+const deepseek = new HostFileCredential("deepseek", "DeepSeek", staticKey);
+const google = new HostFileCredential("google", "Gemini", staticKey);
 
-/**
- * Pick up a host-file credential (Codex login, DeepSeek key) that changed on the host since
- * it was read: one provider's, or every one's. Never throws.
- */
-export async function ensureHostCredentialsFresh(provider?: "codex" | "deepseek"): Promise<void> {
-  if (provider !== "deepseek") await codex.ensureFresh();
-  if (provider !== "codex") await deepseek.ensureFresh();
+const HOST_FILES: Record<HostFileProvider, HostFileCredential> = { codex, deepseek, google };
+
+/** Whether a provider's credential is a host file, to be checked for changes before use. */
+export function isHostFileProvider(provider: string): provider is HostFileProvider {
+  return provider in HOST_FILES;
 }
 
-// Gemini backend removed in the pi-ai 0.73 upgrade: pi-ai dropped its Google/Gemini
-// OAuth helpers (geminiCliOAuthProvider / refreshGoogleCloudToken), and the gateway has
-// no Gemini subscription. Re-add via pi-ai's generic OAuth provider system if needed.
+/**
+ * Pick up a host-file credential (Codex login, DeepSeek or Gemini key) that changed on the
+ * host since it was read: one provider's, or every one's. Never throws.
+ */
+export async function ensureHostCredentialsFresh(provider?: HostFileProvider): Promise<void> {
+  const files = provider ? [HOST_FILES[provider]] : Object.values(HOST_FILES);
+  for (const file of files) await file.ensureFresh();
+}
 
 // ── Public API ──────────────────────────────────────────────────────────────
 
@@ -394,6 +407,7 @@ export async function loadCredentials(config?: AuthConfig): Promise<void> {
   anthropicSeedPath = undefined;
   codex.reset();
   deepseek.reset();
+  google.reset();
 
   await loadAnthropicCredentials(config?.anthropicSeedPath ?? ANTHROPIC_SEED_PATH);
   // Codex is gated by CODEX_ENABLED, for a host with no ChatGPT login. Skipping the load
@@ -408,6 +422,8 @@ export async function loadCredentials(config?: AuthConfig): Promise<void> {
   }
   // No key file, no DeepSeek models.
   await deepseek.load(config?.deepseekCredentialsPath ?? DEEPSEEK_CREDENTIALS_PATH);
+  // Likewise for Gemini.
+  await google.load(config?.geminiCredentialsPath ?? GEMINI_CREDENTIALS_PATH);
 }
 
 export function getAnthropicKey(): string | undefined {
@@ -422,6 +438,10 @@ export function getDeepseekKey(): string | undefined {
   return deepseek.key;
 }
 
+export function getGeminiKey(): string | undefined {
+  return google.key;
+}
+
 export function getCredentialStatus(): CredentialStatus {
   const now = Date.now();
   return {
@@ -432,5 +452,6 @@ export function getCredentialStatus(): CredentialStatus {
     },
     codex: codex.status(now),
     deepseek: deepseek.status(now),
+    google: google.status(now),
   };
 }

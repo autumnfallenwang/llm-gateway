@@ -8,6 +8,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   anthropic: "anthropic",
   codex: "openai-codex",
   deepseek: "deepseek",
+  google: "google",
 };
 
 interface UpstreamError {

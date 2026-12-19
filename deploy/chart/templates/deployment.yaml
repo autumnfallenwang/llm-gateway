@@ -61,6 +61,11 @@ spec:
               mountPath: {{ .Values.hostMounts.deepseek.mountPath }}
               readOnly: true
             {{- end }}
+            {{- if .Values.hostMounts.gemini.enabled }}
+            - name: host-gemini
+              mountPath: {{ .Values.hostMounts.gemini.mountPath }}
+              readOnly: true
+            {{- end }}
       volumes:
         {{- if .Values.persistence.enabled }}
         - name: data
@@ -83,5 +88,11 @@ spec:
         - name: host-deepseek
           hostPath:
             path: {{ .Values.hostMounts.deepseek.hostPath }}
+            type: Directory
+        {{- end }}
+        {{- if .Values.hostMounts.gemini.enabled }}
+        - name: host-gemini
+          hostPath:
+            path: {{ .Values.hostMounts.gemini.hostPath }}
             type: Directory
         {{- end }}

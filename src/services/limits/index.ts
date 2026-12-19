@@ -5,7 +5,7 @@
  * `anthropic-ratelimit-unified-*` headers, Codex's `codex.rate_limits` event or `x-codex-*`
  * headers), and on demand by each family's account-usage endpoint, fetched when the cached
  * copy is older than LIMITS_CACHE_MS. Chat never waits on any of it and never fails
- * because of it.
+ * because of it. Gemini has neither: its balance is the gateway's own estimate (./gemini.ts).
  */
 import {
   LIMITS_CACHE_MS,
@@ -23,9 +23,11 @@ import {
   getDeepseekKey,
 } from "../auth.js";
 import { listModels, type ResolvedModel } from "../registry.js";
+import { geminiLimits, resetGeminiBalance } from "./gemini.js";
 import {
   type AccountLimits,
   ALL_MODELS,
+  type Balance,
   type LimitStatus,
   type LimitWindow,
   parseClaudeHeaders,
@@ -40,8 +42,9 @@ import {
 
 export type { LimitStatus, LimitWindow } from "./parse.js";
 
-/** A paid family's account (ResolvedModel.provider values). */
-type Family = "anthropic" | "codex" | "deepseek";
+/** A paid family whose provider reports its account's limits (ResolvedModel.provider values). */
+type ReportedFamily = "anthropic" | "codex" | "deepseek";
+type Family = ReportedFamily | "google";
 
 export interface LimitsView {
   /** The model asked about (its listed ID), or null for a whole family. */
@@ -53,17 +56,17 @@ export interface LimitsView {
   /** The one line a chatbot shows. */
   available:
     | { kind: "percent"; percent_left: number; resets_at: string | null; binding: string }
-    | { kind: "balance"; amount: number; currency: string }
+    | ({ kind: "balance" } & Balance)
     | { kind: "unlimited" }
     | { kind: "unknown" }
     | { kind: "unavailable"; reason: string };
   /** Every window that applies to the model (all of the family's, for a family). */
   windows: LimitWindow[];
-  balance: { amount: number; currency: string } | null;
+  balance: Balance | null;
   /** Family-specific extras, raw; not guaranteed stable. */
   details: Record<string, unknown>;
   as_of: string | null;
-  source: "response" | "usage endpoint" | null;
+  source: "response" | "usage endpoint" | "estimate" | null;
 }
 
 const CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
@@ -75,6 +78,7 @@ const OWNED_BY: Record<ResolvedModel["provider"], string> = {
   anthropic: "anthropic",
   codex: "openai-codex",
   deepseek: "deepseek",
+  google: "google",
   ollama: "ollama",
 };
 
@@ -117,6 +121,7 @@ function stateOf(family: Family): FamilyState {
 /** For tests. */
 export function resetLimits(): void {
   state.clear();
+  resetGeminiBalance();
 }
 
 const HEADER_PARSERS: Partial<
@@ -177,7 +182,7 @@ function codexAccountId(token: string): string | undefined {
   }
 }
 
-const FETCH: Record<Family, () => Promise<AccountLimits>> = {
+const FETCH: Record<ReportedFamily, () => Promise<AccountLimits>> = {
   anthropic: async () => {
     await ensureAnthropicFresh();
     const key = getAnthropicKey();
@@ -213,7 +218,7 @@ const FETCH: Record<Family, () => Promise<AccountLimits>> = {
 };
 
 /** Fetch a family's usage endpoint; concurrent callers share one fetch. Never throws. */
-function refresh(family: Family): Promise<void> {
+function refresh(family: ReportedFamily): Promise<void> {
   const s = stateOf(family);
   if (s.inFlight) return s.inFlight;
   s.inFlight = (async () => {
@@ -234,6 +239,7 @@ function refresh(family: Family): Promise<void> {
 }
 
 async function ensureFetched(family: Family): Promise<void> {
+  if (family === "google") return;
   const { fetched } = stateOf(family);
   if (!fetched || Date.now() - fetched.at > LIMITS_CACHE_MS) await refresh(family);
 }
@@ -246,6 +252,15 @@ const windowKey = (w: LimitWindow) => `${w.scope}|${w.period}`;
 function current(
   family: Family,
 ): { data: AccountLimits; at: number; source: LimitsView["source"] } | undefined {
+  if (family === "google") {
+    try {
+      const data = geminiLimits(thresholds());
+      return data && { data, at: Date.now(), source: "estimate" };
+    } catch (err) {
+      log.warn({ event: "limits.estimate_failed", provider: "google", err }, "No Gemini estimate");
+      return undefined;
+    }
+  }
   const { fetched, observed } = stateOf(family);
   if (!observed || (fetched && fetched.at >= observed.at)) {
     return fetched && { ...fetched, source: "usage endpoint" };
@@ -292,7 +307,10 @@ const unlimited = (model: string | null, provider: string): LimitsView => ({
 function view(family: Family, provider: string, model: string | null): LimitsView {
   const s = stateOf(family);
   const now = current(family);
-  const error = s.error ? { last_error: s.error } : {};
+  let error: Record<string, unknown> = s.error ? { last_error: s.error } : {};
+  if (family === "google" && !now) {
+    error = { hint: "Enter what AI Studio's Billing page shows: PUT /v1/limits/google/balance" };
+  }
   if (!now) {
     return {
       ...unlimited(model, provider),
@@ -364,6 +382,11 @@ export async function limitsFor(resolved: ResolvedModel, check?: ModelCheck): Pr
 export function peekLimits(resolved: ResolvedModel): LimitsView | undefined {
   if (resolved.provider === "ollama") return undefined;
   return view(resolved.provider, resolved.model.provider, resolved.id);
+}
+
+/** The Gemini account's limits (its balance is an estimate; see ./gemini.ts). */
+export function geminiAccountLimits(): LimitsView {
+  return view("google", OWNED_BY.google, null);
 }
 
 /** Every registered family's account-wide limits. */
