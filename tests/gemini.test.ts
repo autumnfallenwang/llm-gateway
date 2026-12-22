@@ -217,10 +217,18 @@ describe("errorText", () => {
 });
 
 describe("what a call costs", () => {
-  async function cost(id: string, now: string, usage: Record<string, number>) {
+  /** `listed` stands in for the price in pi-ai's catalog. */
+  async function cost(
+    id: string,
+    now: string,
+    usage: Record<string, number>,
+    listed?: { input: number; output: number; cacheRead: number },
+  ) {
     vi.useFakeTimers({ now: new Date(now), toFake: ["Date"] });
     fetchMock.mockResolvedValueOnce(answer([{ text: "ok" }], usage));
-    return (await complete(gemini(id), hi, opts)).usage.cost.total;
+    const model = gemini(id);
+    const priced = { ...model, cost: { ...model.cost, ...listed } };
+    return (await complete(priced, hi, opts)).usage.cost.total;
   }
   const million = {
     promptTokenCount: 1_000_000,
@@ -236,6 +244,25 @@ describe("what a call costs", () => {
     for (const id of ["gemini-3.6-flash", "gemini-3.8-flash"]) {
       expect(await cost(id, "2026-12-31T23:59:00Z", million), id).toBeCloseTo(4.5);
       expect(await cost(id, "2027-01-01T00:00:00Z", million), id).toBeCloseTo(9);
+    }
+  });
+
+  it("follows Google's date whether pi-ai lists the new price late or early", async () => {
+    const usage = { ...million, cachedContentTokenCount: 400_000 };
+    const late = { input: 0.75, output: 3.75, cacheRead: 0.075 };
+    const early = { input: 1.5, output: 7.5, cacheRead: 0.15 };
+    for (const listed of [late, early]) {
+      const before = await cost("gemini-3.8-flash", "2026-12-31T23:59:00Z", usage, listed);
+      const after = await cost("gemini-3.8-flash", "2027-01-01T00:00:00Z", usage, listed);
+      expect(before).toBeCloseTo(0.45 + 0.03 + 3.75, 6);
+      expect(after).toBeCloseTo(0.9 + 0.06 + 7.5, 6);
+    }
+  });
+
+  it("leaves a price Google hasn't announced to pi-ai's catalog", async () => {
+    const listed = { input: 1, output: 5, cacheRead: 0.1 };
+    for (const now of ["2026-12-31T23:59:00Z", "2027-01-01T00:00:00Z"]) {
+      expect(await cost("gemini-3.8-flash", now, million, listed), now).toBeCloseTo(6);
     }
   });
 

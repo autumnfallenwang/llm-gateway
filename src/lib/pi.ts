@@ -231,8 +231,9 @@ function offered(m: Model<Api>): boolean {
 /** Dollars per million tokens. */
 type Price = Pick<Model<Api>["cost"], "input" | "output" | "cacheRead">;
 
-// Price changes Google has announced (aistudio.google.com/docs/pricing, checked 2026-12-18), so a
-// cost is right from the day even if pi-ai's catalog isn't. Only replaces the price it names.
+// Price changes Google has announced (aistudio.google.com/docs/pricing, checked 2026-12-22), so a
+// cost is right before and after the day, whether pi-ai's catalog is late with the new price or
+// early (1.11.0 listed these ten days ahead). Any other price in the catalog is left alone.
 const FLASH_OFFER: Price = { input: 0.75, output: 3.75, cacheRead: 0.075 };
 const FLASH_FULL: Price = { input: 1.5, output: 7.5, cacheRead: 0.15 };
 const PRICE_CHANGES: Record<string, { on: string; from: Price; to: Price }> = {
@@ -251,13 +252,10 @@ function withCurrentPrice(model: Model<Api>): Model<Api> {
   if (model.provider !== "google") return model;
   let { cost } = model;
   const change = PRICE_CHANGES[model.id];
-  if (
-    change &&
-    since(change.on) &&
-    cost.input === change.from.input &&
-    cost.output === change.from.output
-  ) {
-    cost = { ...cost, ...change.to };
+  if (change) {
+    const listed = (p: Price) => cost.input === p.input && cost.output === p.output;
+    const [current, other] = since(change.on) ? [change.to, change.from] : [change.from, change.to];
+    if (listed(other)) cost = { ...cost, ...current };
   }
   const { on, rate, minTokens } = GEMINI_4_CACHE_WRITES;
   if (model.id.startsWith("gemini-4-") && since(on) && !cost.tiers?.length) {

@@ -46,7 +46,7 @@ Google has no API for either number, so `GET /v1/limits` can't read the balance 
 
 **How close it is.** Google reports the exact tokens of every answer, thinking included, and the catalog's prices match its price page for the seven registered models it lists. The first day's testing came to about $0.95 by those prices and $0.93 on the Billing page, whose costs can arrive more than 24 hours late. It is only right while the gateway is the key's only user, and prices it doesn't know about make it drift. `src/lib/pi.ts` has the announced ones:
 
-- `gemini-3.6-flash` and `gemini-3.8-flash` double on 2027-01-01 (`PRICE_CHANGES`).
+- `gemini-3.6-flash` and `gemini-3.8-flash` double on 2027-01-01 (`PRICE_CHANGES`). The date decides, not pi-ai's catalog, which can be late or early: 1.11.0 listed the new price on 2026-12-21.
 - From 2027-01-12 Gemini 4 charges 1.25× input for what it writes to its automatic cache, for prompts of 4,096 tokens and up. Responses have no documented count of those tokens, so all of such a prompt's uncached input is priced that way: the estimate can come out low, not high.
 
 Later price changes need a pi-ai upgrade; the daily model watch only acts on new and removed models, so one waits for Dependabot's weekly PR.
